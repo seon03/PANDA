@@ -2,11 +2,7 @@
 
 의사(doctor) 역할의 LLM이 persona가 다른 가상 환자와 대화하며 진단하도록,
 오프라인 RL(ILQL, `trlx`)로 instruction을 학습시키는 파이프라인입니다.
-이 문서는 `/mnt/DoctorAgent/doctor_prompt`를 처음 다루는 사람을 위한 실행 가이드입니다.
-
-> 이 디렉토리에는 `.git`이 있지만 완전히 무관한 다른 프로젝트(GoodLiar)의 레포입니다.
-> doctor_prompt 관련 변경 이력은 git으로 추적되지 않으니, 코드를 고치기 전에
-> 실행 중인 다른 사람의 실험(체크포인트·결과 파일)을 덮어쓰지 않도록 각별히 주의하세요.
+이 문서는 `/mnt/DoctorAgent/doctor_prompt`를 위한 실행 가이드입니다.
 
 ---
 

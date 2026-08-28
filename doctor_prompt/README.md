@@ -5,6 +5,39 @@
 
 ---
 
+## 0. Quick Start (이 순서로 돌아가는 것 확인됨 — 2026-08-28)
+
+`data/patient_profile_original.json`, `data/label_170_persona2.pkl`이 이미 준비돼 있고,
+PatientSim이 `/mnt/DoctorAgent/PatientSim`에 있다는 가정하의 최소 명령어입니다. 각 단계
+자세한 설명/문제 생겼을 때 대처법은 아래 1절부터 참고하세요.
+
+```bash
+# 0) conda 환경 — 이미 로컬에 doctor_prompt 환경이 있으면 이 한 줄이면 됨
+conda activate doctor_prompt
+# 없으면(예: "EnvironmentNameNotFound" 에러) 먼저 심볼릭 링크로 가져온 뒤 위 줄 실행 (2.1절 참고):
+#   ln -s /mnt/DoctorAgent/miniconda3/envs/doctor_prompt ~/miniconda3/envs/doctor_prompt
+
+# 1) PatientSim 심볼릭 링크 (최초 1회만)
+ln -s /mnt/DoctorAgent/PatientSim /mnt/DoctorAgent/doctor_prompt/PANDA/PatientSim
+
+# 2) vLLM 서버 3개 기동 (GPU 1/2/3, 포트 8000/8001/8002)
+cd /mnt/DoctorAgent/doctor_prompt/PANDA/doctor_prompt
+bash run_vllm_all.sh
+```
+
+다른 터미널에서 준비됐는지 확인:
+```bash
+for p in 8000 8001 8002; do curl -sf -m 3 "http://localhost:$p/v1/models" > /dev/null && echo "$p OK" || echo "$p DOWN"; done
+```
+
+3개 다 `OK`면 학습 시작 (vLLM이 안 쓰는 GPU로, 예: GPU 0):
+```bash
+cd /mnt/DoctorAgent/doctor_prompt/PANDA/doctor_prompt
+CUDA_VISIBLE_DEVICES=0 python main.py 2
+```
+
+---
+
 ## 1. 전체 구조 한눈에 보기
 
 ```
@@ -80,7 +113,21 @@ conda activate doctor_prompt
 └── PatientSim/        (별도로 clone)
 ```
 
-`PatientSim`이 없으면 `main.py`/`label_170_persona2.py` 둘 다 import 단계에서 바로 실패합니다.
+`PatientSim`이 없으면 `main.py`/`label_170_persona2.py` 둘 다 import 단계에서 바로 실패합니다
+(`ModuleNotFoundError: No module named 'agent'` 같은 에러가 남).
+
+이미 PatientSim을 다른 위치(예: 이 서버의 `/mnt/DoctorAgent/PatientSim`)에 clone해뒀다면, 굳이 다시
+clone하지 말고 **심볼릭 링크(symlink, 바로가기)**로 연결하면 됩니다 — `<부모 폴더>` 자리에 실제
+PatientSim 폴더를 가리키는 바로가기만 만들어주면 됩니다:
+
+```bash
+ln -s /mnt/DoctorAgent/PatientSim <부모 폴더>/PatientSim
+```
+
+예를 들어 이 저장소를 `/mnt/DoctorAgent/doctor_prompt/PANDA/doctor_prompt`에 두고 실행한다면:
+```bash
+ln -s /mnt/DoctorAgent/PatientSim /mnt/DoctorAgent/doctor_prompt/PANDA/PatientSim
+```
 
 ### 2.5 GPU 확인 (공유 서버라면)
 
@@ -88,7 +135,29 @@ conda activate doctor_prompt
 nvidia-smi --query-gpu=index,memory.used,memory.total,utilization.gpu --format=csv
 ```
 
-`run_vllm_all.sh`는 기본으로 **GPU 4, 5, 6**을 쓰도록 되어 있습니다. 다른 프로세스가 이미 그 GPU를 쓰고 있으면 스크립트 안의 `GPUS=(4 5 6)`, `GPU_PORT` 배열과 `main.py` 실행 시 넘기는 `CUDA_VISIBLE_DEVICES`(학습용 GPU)를 비어있는 번호로 바꿔서 맞추세요. 공유 서버에서 예약 시스템 없이 겹치면 서로의 프로세스가 죽습니다.
+`run_vllm_all.sh`는 기본으로 **GPU 1, 2, 3**을 쓰도록 되어 있습니다. 다른 프로세스가 이미 그 GPU를 쓰고 있으면 스크립트 안의 `GPUS=(1 2 3)`, `GPU_PORT` 배열과 `main.py` 실행 시 넘기는 `CUDA_VISIBLE_DEVICES`(학습용 GPU)를 비어있는 번호로 바꿔서 맞추세요. 공유 서버에서 예약 시스템 없이 겹치면 서로의 프로세스가 죽습니다.
+
+### 2.6 GPU 번호를 바꾸고 싶다면
+
+vLLM용 GPU와 학습용 GPU, 총 두 군데를 각각 고쳐야 합니다.
+
+**1) vLLM 서버 GPU — `run_vllm_all.sh` 안의 두 줄을 수정**
+```bash
+GPUS=(1 2 3)                                       # 여기 GPU 번호들을 바꾸고
+declare -A GPU_PORT=([1]=8000 [2]=8001 [3]=8002)   # 여기 키(대괄호 안 숫자)도 같은 번호로 맞추기
+```
+예를 들어 GPU 5, 6, 7로 바꾸고 싶으면:
+```bash
+GPUS=(5 6 7)
+declare -A GPU_PORT=([5]=8000 [6]=8001 [7]=8002)
+```
+**포트 번호(8000/8001/8002)는 절대 바꾸지 마세요** — `main.py`의 `EVAL_PORTS`가 이 3개 포트를 고정으로 바라봅니다. GPU 번호만 바뀌는 거고 포트-역할 매핑은 그대로 유지해야 합니다.
+
+**2) 학습용 GPU — `main.py` 실행할 때 `CUDA_VISIBLE_DEVICES`로 지정**
+```bash
+CUDA_VISIBLE_DEVICES=<원하는 GPU 번호> python main.py <persona_idx>
+```
+vLLM이 쓰는 GPU와 겹치지만 않으면 됩니다. 스크립트를 고칠 필요 없이 실행할 때마다 이 환경변수만 바꾸면 됩니다.
 
 ---
 
@@ -99,7 +168,7 @@ conda activate doctor_prompt
 bash run_vllm_all.sh
 ```
 
-- GPU 4/5/6에 각각 vLLM API 서버를 띄우고 포트 **8000/8001/8002**로 응답합니다 (이 포트 번호는 `main.py`의 `EVAL_PORTS`와 반드시 일치해야 합니다).
+- GPU 1/2/3에 각각 vLLM API 서버를 띄우고 포트 **8000/8001/8002**로 응답합니다 (이 포트 번호는 `main.py`의 `EVAL_PORTS`와 반드시 일치해야 합니다).
 - 최신 GPU 세대(Blackwell, sm_120)에서 `flashinfer`가 시스템 nvcc(구버전)를 오인식하는 문제를 우회하기 위한 `CUDA_HOME`/`LD_PRELOAD` 설정이 스크립트 안에 포함돼 있습니다. 굳이 손댈 필요 없습니다.
 - **워치독/자동 재시작 없음.** 서버가 죽으면 그냥 죽은 채로 남습니다 — 의도된 동작입니다(과거 워치독이 재시작 폭주를 일으킨 적이 있어 제거됨). 죽었으면 스크립트를 다시 실행하세요.
 - 준비 여부 확인:
@@ -156,10 +225,10 @@ CUDA_VISIBLE_DEVICES=<학습에 쓸 GPU 번호> python main.py <persona_idx>
 
 예 (persona 2, GPU 3 사용):
 ```bash
-CUDA_VISIBLE_DEVICES=3 python main.py 2
+CUDA_VISIBLE_DEVICES=0 python main.py 2
 ```
 
-vLLM 서버(Step 1)가 8000/8001/8002에 떠 있어야 하고, 학습에 쓰는 GPU는 vLLM이 쓰는 GPU(4/5/6)와 겹치지 않게 고르세요.
+vLLM 서버(Step 1)가 8000/8001/8002에 떠 있어야 하고, 학습에 쓰는 GPU는 vLLM이 쓰는 GPU(1/2/3)와 겹치지 않게 고르세요.
 
 > **epoch 0의 초기 라벨 파일은 persona 번호로 자동으로 찾습니다** (`main.py`의
 > `_LABEL_PATH_BY_PERSONA`):

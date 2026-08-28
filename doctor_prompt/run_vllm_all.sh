@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-MODEL="/mnt/.cache/huggingface/hub/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659"
 SERVED="meta-llama/Llama-3.1-8B-Instruct"
 PYTHON="python"
+export HF_HOME="${HF_HOME:-/mnt/.cache/huggingface}"
+
+# repo id(meta-llama/Llama-3.1-8B-Instruct)로만 지정하면, HF_HOME/hub/ 캐시가
+# 불완전할 경우(.incomplete 블롭) 자동으로 재다운로드를 시도하다가 멈춰버린다
+# (2026-08-28 실측: 15GB 넘게 새로 받으려다 안 끝남). 대신 완전한 사본이 있는
+# HF_HOME/models/ 쪽 절대경로를 직접 지정한다. 이 경로가 또 사라지면
+# `find "$HF_HOME" -iname "config.json" -path "*Llama-3.1-8B-Instruct*"` 로
+# 살아있는 스냅샷을 다시 찾아서 여기 갱신할 것.
+MODEL="/mnt/.cache/huggingface/models/models--meta-llama--Llama-3.1-8B-Instruct/snapshots/0e9e39f249a16976918f6564b8830bc894c89659"
 
 # system nvcc (/usr/bin/nvcc, CUDA 12.0) is too old for flashinfer to recognize
 # this machine's Blackwell (sm_120) GPUs, which makes it misreport "requires sm75+".
@@ -29,8 +37,8 @@ export NVCC_APPEND_FLAGS="-DCCCL_DISABLE_CTK_COMPATIBILITY_CHECK"
 # Preload the system's newer libstdc++ so it wins over the env's older copy.
 export LD_PRELOAD="/usr/lib/x86_64-linux-gnu/libstdc++.so.6${LD_PRELOAD:+:$LD_PRELOAD}"
 
-GPUS=(4 5 6)
-declare -A GPU_PORT=([4]=8000 [5]=8001 [6]=8002)   # main.py의 EVAL_PORTS=["8000","8001","8002"]와 맞춤
+GPUS=(1 2 3)
+declare -A GPU_PORT=([1]=8000 [2]=8001 [3]=8002)   # main.py의 EVAL_PORTS=["8000","8001","8002"]와 맞춤
 declare -A GPU_PID
 READY_TIMEOUT=60    # 기동 대기 횟수(5초 * 60 = 5분)
 

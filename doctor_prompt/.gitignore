@@ -1,0 +1,32 @@
+# --- Python ---
+__pycache__/
+*.pyc
+
+# --- PHI 파생 데이터 (MIMIC/PhysioNet) — 재배포 금지, 각자 준비해서 로컬에만 둘 것 ---
+# (data/instruction_initial_label.pkl, data/instruction_initial.pkl은 PHI 아니라서 추적 O)
+data/patient_profile_original.json
+data/label_170_persona*.pkl
+data/label_170_persona*.json
+data/label_per_patient_reward.pkl
+
+# --- 학습/라벨링 실행 중 생기는 산출물 ---
+results/
+wandb/
+*.log
+nohup*.out
+*.ckpt.json
+*.ckpt.pkl
+*_dialogs/
+
+# --- 모델 체크포인트 ---
+ckpts*/
+temp_inner_ckpt*/
+*.pt
+*.safetensors
+
+# epoch별 부산물 (main.py가 학습 중 루트에 저장함)
+instruction_persona_panda_*.pkl
+
+# --- 에디터/OS ---
+.DS_Store
+*.swp
